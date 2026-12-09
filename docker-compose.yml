@@ -1,0 +1,11 @@
+services:
+  peepsmap:
+    build: .
+    image: ghcr.io/clejason/peepsmap:latest
+    container_name: peepsmap
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - NODE_ENV=production
+    restart: unless-stopped
