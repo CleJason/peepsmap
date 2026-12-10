@@ -154,3 +154,25 @@ test('auth and HTTP endpoints enforce login when PEEPS_USERS is set', async () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('static files are not cached and asset URLs carry the version', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peeps-cache-'));
+  const { server } = createApp({
+    port: 0, dataDir: dir, haUrl: '', haToken: '', pollMs: 60000,
+    users: [], sessionSecret: 'test-secret', nominatimEnabled: false, haEntities: [],
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { version } = require('../package.json');
+  try {
+    const html = await (await fetch(`${base}/`)).text();
+    assert.ok(html.includes(`"/app.js?v=${version}"`));
+    assert.ok(html.includes(`"/style.css?v=${version}"`));
+    const js = await fetch(`${base}/app.js?v=${version}`);
+    assert.equal(js.status, 200);
+    assert.equal(js.headers.get('cache-control'), 'no-cache');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

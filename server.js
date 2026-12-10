@@ -192,7 +192,14 @@ function createApp(customConfig) {
         res.writeHead(404);
         return res.end('Not found');
       }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      res.writeHead(200, {
+        'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': 'no-cache',
+      });
+      // Versioned asset URLs, so a CDN or browser can't serve the previous release's files.
+      if (rel === 'index.html') {
+        return res.end(data.toString('utf8').replace(/"\/(app\.js|style\.css)"/g, `"/$1?v=${VERSION}"`));
+      }
       res.end(data);
     });
   });
