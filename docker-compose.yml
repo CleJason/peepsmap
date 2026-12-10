@@ -8,4 +8,11 @@ services:
     environment:
       - PORT=8080
       - NODE_ENV=production
+      - DATA_DIR=/app/data
+      - HA_URL=${HA_URL:-}
+      - HA_TOKEN=${HA_TOKEN:-}
+      - PEEPS_USERS=${PEEPS_USERS:-}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+    volumes:
+      - ./data:/app/data
     restart: unless-stopped

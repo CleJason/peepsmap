@@ -1,24 +1,171 @@
-// peepsmap - minimal server (v0.1). Zero dependencies.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { getConfig, ensureDataDir } = require('./lib/config');
+const { authenticate, getSession, makeSessionCookie, clearSessionCookie } = require('./lib/auth');
+const { fetchHomeAssistantPeople } = require('./lib/ha');
+const { TripStore } = require('./lib/trips');
 
-const PORT = parseInt(process.env.PORT || '8080', 10);
 const PUB = path.join(__dirname, 'public');
 const VERSION = require('./package.json').version;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
 
-http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/healthz') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ status: 'ok', version: VERSION, time: new Date().toISOString() }));
-  }
-  let file = path.normalize(path.join(PUB, url.pathname === '/' ? 'index.html' : url.pathname));
-  if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    res.end(data);
+function sendJson(res, status, data, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req, maxBytes = 16384) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > maxBytes) {
+        reject(new Error('Body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
   });
-}).listen(PORT, () => console.log(`peepsmap ${VERSION} listening on :${PORT}`));
+}
+
+function createApp(customConfig) {
+  const config = customConfig || getConfig();
+  ensureDataDir();
+  const store = new TripStore(config.dataDir, { nominatimEnabled: config.nominatimEnabled });
+
+  let snapshot = {
+    configured: Boolean(config.haUrl && config.haToken),
+    error: null,
+    people: [],
+    updatedAt: null,
+  };
+
+  async function pollOnce() {
+    const result = await fetchHomeAssistantPeople(config);
+    if (!result.error && result.people.length > 0) {
+      await store.ingestPeople(result.people);
+    }
+    snapshot = {
+      configured: result.configured,
+      error: result.error,
+      people: result.people,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+
+    if (url.pathname === '/healthz') {
+      return sendJson(res, 200, {
+        status: 'ok',
+        version: VERSION,
+        haConfigured: snapshot.configured,
+        peopleCount: snapshot.people.length,
+        time: new Date().toISOString(),
+      });
+    }
+
+    if (url.pathname === '/api/me' && req.method === 'GET') {
+      const session = getSession(req, config);
+      return sendJson(res, 200, session);
+    }
+
+    if (url.pathname === '/api/login' && req.method === 'POST') {
+      if (!config.users.length) {
+        return sendJson(res, 200, { ok: true, user: { username: 'family', displayName: 'Family' } });
+      }
+      try {
+        const body = await readJsonBody(req);
+        const user = authenticate(body.username, body.password, config.users);
+        if (!user) return sendJson(res, 401, { error: 'Invalid username or passcode' });
+        const isSecure = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket.encrypted);
+        return sendJson(res, 200, { ok: true, user }, {
+          'Set-Cookie': makeSessionCookie(user, config.sessionSecret, isSecure),
+        });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (url.pathname === '/api/logout' && req.method === 'POST') {
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
+    }
+
+    if (url.pathname.startsWith('/api/')) {
+      const session = getSession(req, config);
+      if (!session.authenticated) {
+        return sendJson(res, 401, { error: 'Authentication required' });
+      }
+
+      if (url.pathname === '/api/people' && req.method === 'GET') {
+        if (!snapshot.updatedAt && config.haUrl && config.haToken) {
+          await pollOnce();
+        }
+        return sendJson(res, 200, {
+          configured: snapshot.configured,
+          error: snapshot.error,
+          updatedAt: snapshot.updatedAt,
+          people: snapshot.people,
+        });
+      }
+
+      if (url.pathname === '/api/trips' && req.method === 'GET') {
+        const personId = url.searchParams.get('personId') || '';
+        return sendJson(res, 200, {
+          personId,
+          trips: personId ? store.getTrips(personId) : [],
+        });
+      }
+
+      return sendJson(res, 404, { error: 'Not found' });
+    }
+
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+    const file = path.normalize(path.join(PUB, rel));
+    if (!file.startsWith(PUB)) {
+      res.writeHead(403);
+      return res.end();
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        return res.end('Not found');
+      }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+
+  return { server, config, store, pollOnce };
+}
+
+if (require.main === module) {
+  const { server, config, pollOnce } = createApp();
+  pollOnce();
+  const timer = setInterval(pollOnce, config.pollMs);
+  timer.unref();
+  server.listen(config.port, () => {
+    console.log(`peepsmap ${VERSION} listening on :${config.port}`);
+  });
+}
+
+module.exports = { createApp };

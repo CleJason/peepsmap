@@ -1,16 +1,72 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>peepsmap</title>
-<link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="apple-touch-icon" href="/icon.png">
-<style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#e6e9f2;font-family:system-ui,sans-serif}
-.card{background:#141a2e;border:1px solid #232b45;border-radius:16px;padding:28px 32px;text-align:center}
-h1{margin:0 0 8px;font-size:28px}.ok{color:#4ade80}small{color:#8b93ad}
-</style></head><body>
-<div class="card"><h1>peepsmap</h1><p class="ok" id="s">checking…</p><small id="v"></small></div>
-<script>
-fetch('/healthz').then(r=>r.json()).then(j=>{s.textContent='Server is running';v.textContent='v'+j.version})
-.catch(()=>{s.textContent='Server not reachable';s.style.color='#f87171'});
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>peepsmap</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="login-screen" class="login-overlay hidden">
+    <form id="login-form" class="login-card">
+      <div class="brand-row">
+        <img src="/icon.svg" alt="" width="36" height="36">
+        <h1>peepsmap</h1>
+      </div>
+      <p class="muted">Sign in to view family locations</p>
+      <label>
+        <span>Name</span>
+        <input id="login-user" type="text" autocomplete="username" required>
+      </label>
+      <label>
+        <span>Passcode</span>
+        <input id="login-pass" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error hidden"></p>
+      <button type="submit" class="btn-primary">Sign in</button>
+    </form>
+  </div>
+
+  <div id="app" class="layout hidden">
+    <aside class="sidebar">
+      <header class="sidebar-header">
+        <div class="brand-row">
+          <img src="/icon.svg" alt="" width="28" height="28">
+          <div>
+            <h1>peepsmap</h1>
+            <span id="status-line" class="status-text">Connecting…</span>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn-ghost hidden" title="Sign out">Sign out</button>
+      </header>
+
+      <div id="config-banner" class="banner hidden"></div>
+
+      <section class="panel-section">
+        <div class="section-title">People</div>
+        <div id="people-list" class="people-list"></div>
+      </section>
+
+      <section class="panel-section trips-section">
+        <div class="section-title">
+          <span>Trips</span>
+          <span id="trips-owner" class="muted"></span>
+        </div>
+        <div id="trips-list" class="trips-list"></div>
+      </section>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map"></div>
+      <button id="fit-btn" class="map-fab" title="Fit all people">Fit all</button>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/app.js"></script>
+</body>
+</html>
