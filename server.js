@@ -96,6 +96,9 @@ function createApp(customConfig) {
     }
 
     if (url.pathname === '/api/login' && req.method === 'POST') {
+      if (config.usersInvalid) {
+        return sendJson(res, 401, { error: 'PEEPS_USERS is set but unreadable. Use name:passcode,name2:passcode2' });
+      }
       if (!config.users.length) {
         return sendJson(res, 200, { ok: true, user: { username: 'family', displayName: 'Family' } });
       }
@@ -214,6 +217,9 @@ if (require.main === module) {
   timer.unref();
   server.listen(config.port, () => {
     console.log(`peepsmap ${VERSION} listening on :${config.port}`);
+    console.log(config.usersInvalid
+      ? 'PEEPS_USERS is set but no login could be read: sign-in is locked. Use name:passcode,name2:passcode2'
+      : `logins loaded: ${config.users.length}${config.users.length ? '' : ' (no passcode required)'}`);
   });
 }
 

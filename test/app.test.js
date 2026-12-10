@@ -7,7 +7,7 @@ const path = require('path');
 const { toMph, extractPeopleFromStates } = require('../lib/ha');
 const { TripStore } = require('../lib/trips');
 const { authenticate, signToken, verifyToken } = require('../lib/auth');
-const { parseUsers } = require('../lib/config');
+const { parseUsers, getConfig } = require('../lib/config');
 const { createApp } = require('../server');
 
 test('toMph converts m/s to mph', () => {
@@ -171,6 +171,27 @@ test('static files are not cached and asset URLs carry the version', async () =>
     const js = await fetch(`${base}/app.js?v=${version}`);
     assert.equal(js.status, 200);
     assert.equal(js.headers.get('cache-control'), 'no-cache');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unreadable PEEPS_USERS locks the app instead of opening it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peeps-locked-'));
+  const before = process.env.PEEPS_USERS;
+  process.env.PEEPS_USERS = 'alex 1234';
+  const config = { ...getConfig(), dataDir: dir, haUrl: '', haToken: '', sessionSecret: 'test-secret' };
+  if (before === undefined) delete process.env.PEEPS_USERS;
+  else process.env.PEEPS_USERS = before;
+  assert.equal(config.usersInvalid, true);
+  const { server } = createApp(config);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/api/people`)).status, 401);
+    const login = await fetch(`${base}/api/login`, { method: 'POST', body: '{}' });
+    assert.equal(login.status, 401);
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
