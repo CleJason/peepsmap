@@ -118,12 +118,14 @@ function renderPeopleList() {
     card.className = `person-card ${p.id === selectedPersonId ? 'active' : ''}`;
     const bat = p.battery !== null ? ` · ${p.battery}%` : '';
     const stateLabel = moving ? 'Moving' : (p.state === 'not_home' ? 'Away' : p.state);
+    const addrHtml = p.address ? `<div class="person-addr" title="${p.address}">${p.address}</div>` : '';
     card.innerHTML = `
       <div class="person-top">
         ${avatarHtml(p, idx, 'avatar')}
         <div class="person-meta">
           <div class="person-name">${p.name}</div>
           <div class="person-sub">${stateLabel}${bat} · ${timeAgo(p.lastUpdated)}</div>
+          ${addrHtml}
         </div>
         <div class="speed-pill ${moving ? 'moving' : ''}">${mph} mph</div>
       </div>`;
