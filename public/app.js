@@ -58,6 +58,13 @@ function fitAllPeople() {
   map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
 }
 
+function avatarHtml(p, idx, cls) {
+  if (p.avatarUrl) {
+    return `<img class="${cls} avatar-img" src="${p.avatarUrl}" alt="${initials(p.name)}">`;
+  }
+  return `<div class="${cls}" style="background:${personColor(idx)}">${initials(p.name)}</div>`;
+}
+
 function renderMarkers() {
   if (!map) return;
   const activeIds = new Set(peopleCache.map((p) => p.id));
@@ -74,7 +81,7 @@ function renderMarkers() {
     const color = personColor(idx);
     const html = `
       <div class="peep-marker">
-        <div class="peep-dot" style="background:${color}">${initials(p.name)}</div>
+        ${avatarHtml(p, idx, 'peep-dot')}
         <div class="peep-badge ${moving ? 'moving' : ''}">${p.name} · ${mph} mph</div>
       </div>`;
     const icon = L.divIcon({ className: '', html, iconSize: [0, 0] });
@@ -113,7 +120,7 @@ function renderPeopleList() {
     const stateLabel = moving ? 'Moving' : (p.state === 'not_home' ? 'Away' : p.state);
     card.innerHTML = `
       <div class="person-top">
-        <div class="avatar" style="background:${personColor(idx)}">${initials(p.name)}</div>
+        ${avatarHtml(p, idx, 'avatar')}
         <div class="person-meta">
           <div class="person-name">${p.name}</div>
           <div class="person-sub">${stateLabel}${bat} · ${timeAgo(p.lastUpdated)}</div>

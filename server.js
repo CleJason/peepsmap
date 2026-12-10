@@ -63,6 +63,12 @@ function createApp(customConfig) {
     if (!result.error && result.people.length > 0) {
       await store.ingestPeople(result.people);
     }
+    const avatarsDir = path.join(config.dataDir, 'avatars');
+    for (const p of result.people) {
+      const slug = p.id.replace(/^person\./, '').toLowerCase();
+      const hasLocal = ['.png', '.jpg', '.jpeg', '.webp'].some((ext) => fs.existsSync(path.join(avatarsDir, `${slug}${ext}`)));
+      p.avatarUrl = (hasLocal || p.entityPicture) ? `/api/avatar?personId=${encodeURIComponent(p.id)}` : null;
+    }
     snapshot = {
       configured: result.configured,
       error: result.error,
@@ -134,6 +140,42 @@ function createApp(customConfig) {
           personId,
           trips: personId ? store.getTrips(personId) : [],
         });
+      }
+
+      if (url.pathname === '/api/avatar' && req.method === 'GET') {
+        const personId = url.searchParams.get('personId') || '';
+        const slug = personId.replace(/^person\./, '').replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
+        const avatarsDir = path.join(config.dataDir, 'avatars');
+        for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+          const localFile = path.join(avatarsDir, `${slug}${ext}`);
+          if (fs.existsSync(localFile)) {
+            const ct = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+            res.writeHead(200, { 'Content-Type': ct, 'Cache-Control': 'public, max-age=300' });
+            return res.end(fs.readFileSync(localFile));
+          }
+        }
+        const person = snapshot.people.find((p) => p.id === personId);
+        if (person?.entityPicture && config.haUrl && config.haToken) {
+          try {
+            const picUrl = person.entityPicture.startsWith('http')
+              ? person.entityPicture
+              : `${config.haUrl}${person.entityPicture}`;
+            const imgRes = await fetch(picUrl, {
+              headers: { Authorization: `Bearer ${config.haToken}` },
+              signal: AbortSignal.timeout(5000),
+            });
+            if (imgRes.ok) {
+              const buf = Buffer.from(await imgRes.arrayBuffer());
+              res.writeHead(200, {
+                'Content-Type': imgRes.headers.get('content-type') || 'image/jpeg',
+                'Cache-Control': 'public, max-age=300',
+              });
+              return res.end(buf);
+            }
+          } catch {}
+        }
+        res.writeHead(404);
+        return res.end();
       }
 
       return sendJson(res, 404, { error: 'Not found' });

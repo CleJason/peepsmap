@@ -50,6 +50,23 @@ test('extractPeopleFromStates resolves tracker speed and battery', () => {
   assert.equal(people[0].accuracyM, 8);
 });
 
+test('TripStore clamps stale speed readings (>2m old) to 0 mph', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peeps-stale-'));
+  try {
+    const store = new TripStore(dir, { nominatimEnabled: false });
+    const now = Date.now();
+    const stale = new Date(now - 5 * 60 * 1000).toISOString();
+    const people = [
+      { id: 'person.alex', name: 'Alex', lat: 40.0, lon: -75.0, speedMph: 6.7, lastUpdated: stale },
+    ];
+    await store.ingestPeople(people, now);
+    assert.equal(people[0].speedMph, 0);
+    assert.equal(people[0].moving, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('TripStore logs and finalizes trips and persists to disk', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peeps-test-'));
   try {
