@@ -39,10 +39,14 @@ function initMap() {
   map = L.map('map', { zoomControl: false }).setView([39.5, -98.35], 4);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19,
+    maxNativeZoom: 18,
+    detectRetina: true,
     attribution: 'Esri World Imagery',
   }).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19,
+    maxNativeZoom: 18,
+    detectRetina: true,
     opacity: 0.75,
   }).addTo(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
